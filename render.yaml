@@ -1,0 +1,19 @@
+# One-click backend hosting on Render (render.com). Create a "Blueprint" from this repo.
+# Free instances sleep after ~15 minutes without traffic and take ~30-60 seconds to wake;
+# the app copes with that and reconnects by itself.
+services:
+  - type: web
+    name: rida-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: CORS_ORIGINS
+        value: https://sreyanshaauddy09-spec.github.io
+      - key: CONTACT_EMAIL
+        sync: false
