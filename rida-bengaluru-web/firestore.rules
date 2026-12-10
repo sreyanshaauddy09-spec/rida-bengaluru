@@ -1,0 +1,179 @@
+rules_version = '2';
+
+// Rida TEST rules. Testers sign in anonymously (enable "Anonymous" under
+// Firebase Console > Authentication > Sign-in method). Access stops on
+// 30 Jun 2027 so a forgotten test project does not stay open. To keep
+// testing after that, change the date in beforeExpiry() below and run
+//   firebase deploy --only firestore:rules
+// A real launch needs verified identity (DigiLocker/Aadhaar) and a separate
+// police role enforced with custom claims, not a choice on the login screen.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function beforeExpiry() {
+      return request.time < timestamp.date(2027, 6, 30);
+    }
+
+    function womenOnlyKinds() {
+      return ['harassment', 'stalking', 'groping', 'unsafe_spot'];
+    }
+
+    // What the public can report. Murder and kidnapping never come from
+    // the app: only from police records (and the FIR test desk).
+    function crowdKinds() {
+      return ['harassment', 'stalking', 'groping', 'unsafe_spot',
+              'snatching', 'robbery', 'assault', 'vehicle_theft', 'theft'];
+    }
+
+    function allKinds() {
+      return crowdKinds().concat(['kidnapping', 'murder']);
+    }
+
+    // A client time (milliseconds) within 5 minutes of the server's clock.
+    function nearNow(t) {
+      return t is number
+        && t > request.time.toMillis() - 300000
+        && t < request.time.toMillis() + 300000;
+    }
+
+    function lastOf(l) {
+      return l[l.size() - 1];
+    }
+
+    // ---------- report caps ----------
+    // quotas/{uid}_{role} keeps the send times of the person's latest
+    // reports: up to 7 for women and 5 for men. A new time can be added while
+    // fewer are stored, or once the oldest has left the window (2 hours for
+    // women, 4 for men); the oldest then drops out. So nobody can send more
+    // than 7 reports in any 2 hours (women) or 5 in any 4 hours (men), and
+    // quiet hours never build up extra allowance.
+    // Keep these numbers in step with reportCaps in js/config.js.
+    function appended7(old, neu, windowMs) {
+      return nearNow(lastOf(neu)) && lastOf(neu) > lastOf(old)
+        && ((old.size() < 7 && neu == old.concat([lastOf(neu)]))
+          || (old.size() == 7 && old[0] < request.time.toMillis() - windowMs
+            && neu.size() == 7
+            && neu[0] == old[1] && neu[1] == old[2] && neu[2] == old[3]
+            && neu[3] == old[4] && neu[4] == old[5] && neu[5] == old[6]));
+    }
+
+    function appended5(old, neu, windowMs) {
+      return nearNow(lastOf(neu)) && lastOf(neu) > lastOf(old)
+        && ((old.size() < 5 && neu == old.concat([lastOf(neu)]))
+          || (old.size() == 5 && old[0] < request.time.toMillis() - windowMs
+            && neu.size() == 5
+            && neu[0] == old[1] && neu[1] == old[2] && neu[2] == old[3] && neu[3] == old[4]));
+    }
+
+    function quotaPath(role) {
+      return /databases/$(database)/documents/quotas/$(request.auth.uid + '_' + role);
+    }
+
+    // A new report must be charged to its sender's quota in the same batch:
+    // after the write, the quota's newest time is the report's createdAt,
+    // and before it, it wasn't.
+    function quotaCharged(role, createdAt) {
+      return lastOf(getAfter(quotaPath(role)).data.times) == createdAt
+        && (!exists(quotaPath(role)) || lastOf(get(quotaPath(role)).data.times) < createdAt);
+    }
+
+    match /quotas/{qid} {
+      allow read: if signedIn()
+        && (qid == request.auth.uid + '_woman' || qid == request.auth.uid + '_man');
+
+      allow create: if signedIn() && beforeExpiry()
+        && request.resource.data.keys().hasOnly(['times', 'role'])
+        && (request.resource.data.role == 'woman' || request.resource.data.role == 'man')
+        && qid == request.auth.uid + '_' + request.resource.data.role
+        && request.resource.data.times is list
+        && request.resource.data.times.size() == 1
+        && nearNow(request.resource.data.times[0]);
+
+      allow update: if signedIn() && beforeExpiry()
+        && qid == request.auth.uid + '_' + resource.data.role
+        && request.resource.data.keys().hasOnly(['times', 'role'])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.times is list
+        && ((resource.data.role == 'woman' && appended7(resource.data.times, request.resource.data.times, 7200000))
+          || (resource.data.role == 'man' && appended5(resource.data.times, request.resource.data.times, 14400000)));
+
+      allow delete: if false;
+    }
+
+    // ---------- reports from the women's and men's dashboards ----------
+    match /reports/{reportId} {
+      allow read: if signedIn() && beforeExpiry();
+
+      allow create: if signedIn() && beforeExpiry()
+        && request.resource.data.keys().hasOnly(
+             ['kind', 'lat', 'lng', 'ts', 'createdAt', 'reporterRole',
+              'mo', 'status', 'source', 'vehicle', 'people', 'uid'])
+        && request.resource.data.uid == request.auth.uid
+        // One id per sender and moment, so one quota slot can't carry two
+        // reports and a retry overwrites instead of copying.
+        && reportId == request.auth.uid + '_' + string(request.resource.data.createdAt)
+        && request.resource.data.kind in crowdKinds()
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.ts is number
+        && request.resource.data.ts < request.time.toMillis() + 300000
+        && request.resource.data.status == 'pending'
+        && request.resource.data.source == 'app'
+        && (request.resource.data.reporterRole == 'woman' || request.resource.data.reporterRole == 'man')
+        // Harassment-type reports can only come from the women's dashboard.
+        && (request.resource.data.reporterRole == 'woman'
+            || !(request.resource.data.kind in womenOnlyKinds()))
+        // Report caps (see quotas above).
+        && nearNow(request.resource.data.createdAt)
+        && quotaCharged(request.resource.data.reporterRole, request.resource.data.createdAt);
+
+      // Reports are taken in as they are. Nobody confirms, edits or
+      // dismisses them.
+      allow update: if false;
+
+      allow delete: if false;
+    }
+
+    // Test FIRs and Dial 112 calls lodged from the FIR test desk. Only the
+    // tester who lodged one can remove it; nobody can edit one.
+    match /testRecords/{testId} {
+      allow read: if signedIn() && beforeExpiry();
+
+      allow create: if signedIn() && beforeExpiry()
+        && request.resource.data.keys().hasOnly(
+             ['source', 'kind', 'lat', 'lng', 'ts', 'mo', 'arrest',
+              'station', 'firNo', 'series', 'createdAt', 'uid', 'test'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.test == true
+        && request.resource.data.source in ['fir', 'call112']
+        && request.resource.data.kind in allKinds()
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.ts is number
+        && request.resource.data.ts < request.time.toMillis() + 300000;
+
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Ride-check alerts raised in the demo. Only these fields can be written,
+    // and nobody can edit or remove one afterwards.
+    match /rideAlerts/{alertId} {
+      allow read: if signedIn() && beforeExpiry();
+
+      allow create: if signedIn() && beforeExpiry()
+        && request.resource.data.keys().hasOnly(
+             ['lat', 'lng', 'ts', 'role', 'outcome', 'deviationM', 'level', 'profile', 'createdAt'])
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.ts is number
+        && request.resource.data.role in ['woman', 'man'];
+
+      allow update, delete: if false;
+    }
+  }
+}
