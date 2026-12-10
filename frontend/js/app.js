@@ -196,22 +196,28 @@
     root.innerHTML =
       '<main class="login">' +
       '<section class="login-art">' + loginArt() +
-      '<div class="art-caption">' + window.RidaSafety.LOGO.replace('width="34" height="34"', 'width="52" height="52"') + '<p class="wordmark">Rida</p><p class="tagline">Safer routes and better street-safety data for ' + U.esc(C.CITY.name) + ".</p></div>" +
+      '<div class="art-caption">' + window.RidaSafety.LOGO.replace('width="34" height="34"', 'width="52" height="52"') + '<p class="wordmark">Rida</p><p class="tagline">Safer routes home for ' + U.esc(C.CITY.name) + ".</p></div>" +
       "</section>" +
       '<section class="login-panel" aria-labelledby="login-h">' +
-      '<h1 id="login-h">Hi! Let\'s get you home safely.</h1>' +
-      '<p class="lead">This is a prototype. It never asks for your identity, and the incidents on the map are made up for testing. Your location is used only when you tap the locate button or choose \"Your location\" as a start. Pick how you want to try it.</p>' +
+      '<div class="login-head"><h1 id="login-h">Let\u2019s get you home safely.</h1>' +
+      '<p class="lead">Choose one to try the test build.</p></div>' +
+      '<div class="role-list">' +
+      roleButton("woman", "I\u2019m a woman", "Safe routes, reports, ride check", iconWoman()) +
+      roleButton("man", "I\u2019m a man", "Safe routes and crime reports", iconMan()) +
+      "</div>" +
+      '<div class="role-list role-list-quiet">' +
+      roleButton("police", "Police console", "Patrol forecast and weekly briefing", iconShield()) +
+      "</div>" +
+      '<details class="login-more"><summary>About this test build</summary>' +
+      '<div class="login-more-body">' +
       '<div class="field"><label for="disp-name">Display name (optional, stays on this device)</label>' +
       '<input id="disp-name" class="input" maxlength="40" autocomplete="off" value="' + U.esc((sess && sess.name) || "") + '"></div>' +
-      '<div class="role-list">' +
-      roleButton("woman", "Continue as a woman", "Plan safer routes, report harassment and street crime, try the ride check.", iconWoman()) +
-      roleButton("man", "Continue as a man", "Plan safer routes and report street crime such as snatching or robbery.", iconMan()) +
-      roleButton("police", "Open the police console", "A simple view of where to send patrols tonight, which reports to check, and the weekly briefing. Detailed tools are one tap away.", iconShield()) +
-      "</div>" +
-      '<p class="hint login-extra">Police testers can also <button class="link" id="go-fir">open the FIR test desk</button> to lodge test FIRs and Dial 112 calls and watch the model react.</p>' +
-      '<p class="data-note"><strong>Where test data goes:</strong> ' + U.esc(S.statusText) +
+      '<p>It never asks for your identity. Your location is used only when you tap the locate button or choose \"Your location\" as a start.</p>' +
+      '<p>Police testers can <button class="link" id="go-fir">open the FIR test desk</button> to lodge test FIRs and Dial 112 calls and watch the model react.</p>' +
+      "<p><strong>Where test data goes:</strong> " + U.esc(S.statusText) +
       (S.mode === "local" ? ' <button class="link" id="reset-data">Clear test reports on this device</button>' : "") +
-      "</p>" +
+      "</p></div></details>" +
+      '<p class="login-foot"><strong>Prototype.</strong> The incidents on the map are made up for testing.</p>' +
       "</section></main>";
 
     U.$$(".role", root).forEach((b) =>
