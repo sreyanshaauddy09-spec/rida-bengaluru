@@ -1,20 +1,19 @@
-# Firebase CLI
-.firebase/
-firebase-debug.log
-firebase-debug.*.log
+# Dependencies and logs
+node_modules/
 *.log
 
-# Node / tooling
-node_modules/
+# Local settings and saved data
+.env
+.env.*
+!.env.example
+backend/data/store.json
+
+# Never commit service-account keys
+service-account*.json
+*-adminsdk-*.json
 
 # OS and editor files
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
-
-# Never commit service-account keys or env files
-*service-account*.json
-*-adminsdk-*.json
-.env
-.env.*
