@@ -1,5 +1,6 @@
-# Publishes the app in the public/ folder to GitHub Pages whenever main changes.
-name: Deploy to GitHub Pages
+# Publishes the front end (the frontend/ folder) to GitHub Pages whenever main changes.
+# The engine files are copied from backend/ first, so the two never drift apart.
+name: Deploy front end to GitHub Pages
 on:
   push:
     branches: [main]
@@ -19,9 +20,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Copy the shared engine and place list into the front end
+        run: node backend/sync-engine.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: frontend
       - id: deployment
         uses: actions/deploy-pages@v4
